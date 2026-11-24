@@ -2,12 +2,10 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter()]
-    [ValidateNotNullOrEmpty()]
-    [string]$SourceExe = (Join-Path -Path $PSScriptRoot -ChildPath 'md2pdf.exe'),
+    [string]$SourceExe = '',
 
     [Parameter()]
-    [ValidateNotNullOrEmpty()]
-    [string]$InstallDir = (Join-Path -Path $env:LOCALAPPDATA -ChildPath 'Programs\md2pdf'),
+    [string]$InstallDir = '',
 
     [Parameter()]
     [ValidateSet('User', 'Process', 'None')]
@@ -141,7 +139,7 @@ function Invoke-Md2PdfInstaller {
         }
 
         if ($TargetPathScope -ne 'None') {
-            $existingPath = [Environment]::GetEnvironmentVariable('Path', $TargetPathScope)
+            $existingPath = [string]([Environment]::GetEnvironmentVariable('Path', $TargetPathScope))
             $updatedPath = Format-PathWithoutDirectory -CurrentPath $existingPath -DirectoryToRemove $TargetInstallDir
             if ($updatedPath -ne $existingPath) {
                 if ($PSCmdlet.ShouldProcess("$TargetPathScope PATH", "Remove '$TargetInstallDir'")) {
@@ -155,7 +153,7 @@ function Invoke-Md2PdfInstaller {
     }
 
     if (-not (Test-Path -LiteralPath $ResolvedSourceExe -PathType Leaf)) {
-        throw "Bundled executable not found at '$ResolvedSourceExe'. Make sure you extracted the entire ZIP folder before running install.bat."
+        throw "Bundled executable not found at '$ResolvedSourceExe'. Right-click the ZIP archive -> 'Extract All...' first, then run install.bat."
     }
 
     if (-not (Test-Path -LiteralPath $TargetInstallDir -PathType Container)) {
@@ -164,12 +162,24 @@ function Invoke-Md2PdfInstaller {
         }
     }
 
-    if ($PSCmdlet.ShouldProcess($destExe, "Copy md2pdf.exe from '$ResolvedSourceExe'")) {
+    if ($PSCmdlet.ShouldProcess($destExe, "Copy md2pdf files from '$ResolvedSourceExe'")) {
         Copy-Item -LiteralPath $ResolvedSourceExe -Destination $destExe -Force
+        $sourceInternalDir = Join-Path -Path (Split-Path -Parent $ResolvedSourceExe) -ChildPath '_internal'
+        if (Test-Path -LiteralPath $sourceInternalDir -PathType Container) {
+            $destInternalDir = Join-Path -Path $TargetInstallDir -ChildPath '_internal'
+            if (Test-Path -LiteralPath $destInternalDir) {
+                Remove-Item -LiteralPath $destInternalDir -Recurse -Force
+            }
+            Copy-Item -LiteralPath $sourceInternalDir -Destination $destInternalDir -Recurse -Force
+        }
+        Get-ChildItem -LiteralPath $TargetInstallDir -Recurse -File -ErrorAction SilentlyContinue |
+            ForEach-Object {
+                Remove-Item -LiteralPath $_.FullName -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue
+            }
     }
 
     if ($TargetPathScope -ne 'None') {
-        $existingPath = [Environment]::GetEnvironmentVariable('Path', $TargetPathScope)
+        $existingPath = [string]([Environment]::GetEnvironmentVariable('Path', $TargetPathScope))
         $updatedPath = Format-PathWithDirectory -CurrentPath $existingPath -DirectoryToAdd $TargetInstallDir
         if ($updatedPath -ne $existingPath) {
             if ($PSCmdlet.ShouldProcess("$TargetPathScope PATH", "Add '$TargetInstallDir'")) {
@@ -195,9 +205,30 @@ function Invoke-Md2PdfInstaller {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
+    $scriptDir = if (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
+        $PSScriptRoot
+    }
+    else {
+        Split-Path -Parent $MyInvocation.MyCommand.Definition
+    }
+
+    $effectiveSourceExe = if ([string]::IsNullOrWhiteSpace($SourceExe)) {
+        Join-Path -Path $scriptDir -ChildPath 'md2pdf.exe'
+    }
+    else {
+        $SourceExe
+    }
+
+    $effectiveInstallDir = if ([string]::IsNullOrWhiteSpace($InstallDir)) {
+        Join-Path -Path $env:LOCALAPPDATA -ChildPath 'Programs\md2pdf'
+    }
+    else {
+        $InstallDir
+    }
+
     Invoke-Md2PdfInstaller `
-        -ResolvedSourceExe $SourceExe `
-        -TargetInstallDir $InstallDir `
+        -ResolvedSourceExe $effectiveSourceExe `
+        -TargetInstallDir $effectiveInstallDir `
         -TargetPathScope $PathScope `
         -RemoveInstall:$Uninstall `
         -WhatIf:$WhatIfPreference

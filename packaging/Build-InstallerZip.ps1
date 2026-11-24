@@ -18,25 +18,26 @@ if ($PSVersionTable.PSVersion.Major -ge 7) {
 
 $packagingDir = Join-Path -Path $ProjectRoot -ChildPath 'packaging'
 $buildDir = Join-Path -Path $ProjectRoot -ChildPath 'build\pyinstaller'
-$stageParent = Join-Path -Path $ProjectRoot -ChildPath 'build\stage'
-$stageDir = Join-Path -Path $stageParent -ChildPath 'md2pdf-installer'
+$stageDir = Join-Path -Path $ProjectRoot -ChildPath 'build\stage'
 $distDir = Split-Path -Parent $OutputZip
 
-if ($PSCmdlet.ShouldProcess($OutputZip, 'Build standalone md2pdf.exe and create installer ZIP')) {
-    if (Test-Path -LiteralPath $stageParent) {
-        Remove-Item -LiteralPath $stageParent -Recurse -Force
+if ($PSCmdlet.ShouldProcess($OutputZip, 'Build standalone md2pdf.exe and create flat installer ZIP')) {
+    if (Test-Path -LiteralPath $stageDir) {
+        Remove-Item -LiteralPath $stageDir -Recurse -Force
     }
     $null = New-Item -ItemType Directory -Path $stageDir -Force
     $null = New-Item -ItemType Directory -Path $distDir -Force
 
+    $pyinstallerDist = Join-Path -Path $buildDir -ChildPath 'dist'
     Push-Location -LiteralPath $ProjectRoot
     try {
         & uv run --with pyinstaller pyinstaller `
             --noconfirm `
             --clean `
-            --onefile `
+            --onedir `
+            --contents-directory _internal `
             --name md2pdf `
-            --distpath $stageDir `
+            --distpath $pyinstallerDist `
             --workpath $buildDir `
             --specpath $buildDir `
             --collect-submodules markdown `
@@ -50,6 +51,7 @@ if ($PSCmdlet.ShouldProcess($OutputZip, 'Build standalone md2pdf.exe and create 
         Pop-Location
     }
 
+    Copy-Item -Path (Join-Path -Path $pyinstallerDist -ChildPath 'md2pdf\*') -Destination $stageDir -Recurse -Force
     foreach ($asset in @('Install-Md2Pdf.ps1', 'install.bat', 'uninstall.bat', 'README-INSTALL.txt')) {
         Copy-Item -LiteralPath (Join-Path -Path $packagingDir -ChildPath $asset) -Destination $stageDir -Force
     }
@@ -58,6 +60,7 @@ if ($PSCmdlet.ShouldProcess($OutputZip, 'Build standalone md2pdf.exe and create 
         Remove-Item -LiteralPath $OutputZip -Force
     }
 
-    Compress-Archive -Path $stageDir -DestinationPath $OutputZip -Force
+    # Place files directly at the root of the ZIP so Windows Explorer 'Extract All...' creates a single clean folder
+    Compress-Archive -Path (Join-Path -Path $stageDir -ChildPath '*') -DestinationPath $OutputZip -Force
     Write-Information -MessageData "[OK] Created installer ZIP: $OutputZip" -InformationAction Continue
 }
