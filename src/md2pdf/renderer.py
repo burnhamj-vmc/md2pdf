@@ -163,7 +163,10 @@ def render_markdown_with_pandoc(
     toc: bool = False,
 ) -> str:
     """Render Markdown to an HTML5 fragment using Pandoc (`gfm+alerts`)."""
-    with tempfile.TemporaryDirectory(prefix="md2pdf-pandoc-") as tmp_dir_str:
+    with tempfile.TemporaryDirectory(
+        prefix="md2pdf-pandoc-",
+        ignore_cleanup_errors=True,
+    ) as tmp_dir_str:
         template_file = Path(tmp_dir_str) / "body.html5"
         template_file.write_text(PANDOC_BODY_TEMPLATE, encoding="utf-8")
 
@@ -252,7 +255,10 @@ def print_html_to_pdf(
     output_pdf = output_pdf.resolve()
     output_pdf.parent.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.TemporaryDirectory(prefix="md2pdf-") as tmp_dir_str:
+    with tempfile.TemporaryDirectory(
+        prefix="md2pdf-",
+        ignore_cleanup_errors=True,
+    ) as tmp_dir_str:
         tmp_dir = Path(tmp_dir_str)
         html_file = tmp_dir / "document.html"
         profile_dir = tmp_dir / "browser-profile"
@@ -290,6 +296,17 @@ def print_html_to_pdf(
     return output_pdf
 
 
+def read_markdown_text(input_path: Path) -> str:
+    """Read Markdown text handling UTF-8/BOM, UTF-16 (Out-File), and cp1252."""
+    raw = input_path.read_bytes()
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252")
+
+
 def convert_markdown_file(
     input_path: Path,
     output_pdf: Path,
@@ -301,7 +318,7 @@ def convert_markdown_file(
     if not input_path.is_file():
         raise ConversionError(f"Input Markdown file does not exist: {input_path}")
 
-    md_text = input_path.read_text(encoding="utf-8")
+    md_text = read_markdown_text(input_path)
     effective_options = RenderOptions(
         theme=options.theme,
         toc=options.toc,

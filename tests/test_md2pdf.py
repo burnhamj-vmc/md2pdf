@@ -15,6 +15,7 @@ from md2pdf.renderer import (
     build_standalone_html,
     convert_gfm_alerts_for_python_markdown,
     find_browser,
+    read_markdown_text,
 )
 
 
@@ -76,6 +77,20 @@ def test_missing_input_returns_nonzero_exit(tmp_path: Path) -> None:
 def test_missing_browser_raises_conversion_error(tmp_path: Path) -> None:
     with pytest.raises(ConversionError):
         find_browser(str(tmp_path / "nope-chrome.exe"))
+
+
+def test_read_markdown_text_handles_windows_encodings(tmp_path: Path) -> None:
+    utf8_bom = tmp_path / "bom.md"
+    utf8_bom.write_bytes(b"\xef\xbb\xbf# Heading\n")
+    assert read_markdown_text(utf8_bom) == "# Heading\n"
+
+    utf16_ps = tmp_path / "out-file.md"
+    utf16_ps.write_bytes("# PowerShell Out-File\n".encode("utf-16"))
+    assert read_markdown_text(utf16_ps) == "# PowerShell Out-File\n"
+
+    cp1252_doc = tmp_path / "word.md"
+    cp1252_doc.write_bytes("Smart quote \x92 test\n".encode("latin1"))
+    assert "Smart quote \u2019 test" in read_markdown_text(cp1252_doc)
 
 
 def test_end_to_end_cli_generates_valid_pdf(tmp_path: Path) -> None:
