@@ -1,0 +1,46 @@
+[project]
+name = "md2pdf"
+version = "0.1.0"
+description = "Fast, headless CLI tool to export Markdown (.md) files to clean PDFs using Pandoc/Python-Markdown and Chromium."
+readme = "README.md"
+authors = [
+    { name = "Jared Burnham", email = "burnhamj@vmcmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "markdown>=3.11.3",
+    "pygments>=2.21.0",
+]
+
+[project.scripts]
+md2pdf = "md2pdf:main"
+
+[build-system]
+requires = ["uv_build>=0.11.23,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.40.2",
+    "hypothesis>=6.170.17",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "types-markdown>=3.11.3.20261122",
+    "types-pygments>=2.21.0.20261122",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.basedpyright]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+include = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
